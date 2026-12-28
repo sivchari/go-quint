@@ -68,9 +68,6 @@ violation
   absent choices and unwraps the outer Some. Values retain their ITF JSON
   encoding. `BigInt` decodes arbitrary precision integers.
 
-## Dependencies
+## Installation
 
-CI uses the checked-in vendor directory because the runtime is private.
-Other Go modules importing this library need access to both repositories.
-Configure Git authentication and include both module paths in GOPRIVATE.
-When updating the runtime, refresh go.mod, go.sum and vendor together.
+`go get github.com/sivchari/go-quint`
