@@ -1,3 +1,0 @@
-# github.com/sivchari/quintwasm2go v0.0.0-20261228150207-1d1b9412eca1
-## explicit; go 1.27
-github.com/sivchari/quintwasm2go
