@@ -13,8 +13,9 @@ type Options struct {
 	Init         string   `json:"init,omitempty"`
 	Step         string   `json:"step,omitempty"`
 	Invariants   []string `json:"invariants,omitempty"`
-	NoInvariant  bool     `json:"noInvariant,omitempty"`
+	NoInvariant  bool     `json:"noInvariant,omitzero"`
 	Observations []string `json:"observation,omitempty"`
+	Witnesses    []string `json:"witnesses,omitempty"`
 
 	Main       string `json:"main,omitempty"`
 	MaxSteps   int    `json:"maxSteps,omitempty"`
@@ -35,6 +36,8 @@ const (
 
 // Result includes the actual number of samples and retained traces.
 type Result struct {
+	Observations          []string
+	ViolatedInvariants    []int
 	ObservingTraces       []int
 	StoppedByObservations []int
 	TraceStatistics       json.RawMessage
@@ -46,6 +49,7 @@ type Result struct {
 
 // Trace records one execution, starting with the initial state.
 type Trace struct {
+	Seed   uint64
 	Status Status
 	Vars   []string
 	States []State
@@ -141,6 +145,7 @@ func (s *Spec) Simulate(options Options) (*Result, error) {
 		Result
 		Errors     []Diagnostic
 		BestTraces []struct {
+			Seed   uint64
 			States Trace
 			Result bool
 		}
@@ -153,6 +158,7 @@ func (s *Spec) Simulate(options Options) (*Result, error) {
 	}
 	for _, t := range raw.BestTraces {
 		trace := t.States
+		trace.Seed = t.Seed
 		trace.Status = OK
 		if !t.Result {
 			trace.Status = Violation

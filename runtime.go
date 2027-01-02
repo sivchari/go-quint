@@ -152,18 +152,26 @@ func (s *Spec) REPL(options Options, inputs []string) ([]Value, error) {
 	return res.Values, nil
 }
 
-// TestResult preserves per-test diagnostics and ITF traces in Results.
+// TestResult preserves per-test diagnostics and backend-specific trace JSON.
 type TestResult struct {
 	Passed, Failed, Ignored []string
-	Results                 []json.RawMessage
+	Results, Traces         []json.RawMessage
 }
 
 // Test executes matching Quint tests. An empty match selects names ending in Test.
 func (s *Spec) Test(options Options, match string) (*TestResult, error) {
 	req := s.source
 	req.Options, req.Match = options, match
-	res, err := execute("test", req)
+	data, err := invoke("test", req)
 	if err != nil {
+		return nil, err
+	}
+	var res struct {
+		TestResult
+		Command string
+		Inputs  []string
+	}
+	if err := json.Unmarshal(data, &res); err != nil {
 		return nil, err
 	}
 	for _, input := range res.Inputs {
@@ -171,7 +179,10 @@ func (s *Spec) Test(options Options, match string) (*TestResult, error) {
 		if err != nil {
 			return nil, err
 		}
-		var test struct{ Name, Status string }
+		var test struct {
+			Name, Status string
+			Traces       []json.RawMessage
+		}
 		if err := json.Unmarshal(data, &test); err != nil {
 			return nil, err
 		}
@@ -186,6 +197,7 @@ func (s *Spec) Test(options Options, match string) (*TestResult, error) {
 			return nil, fmt.Errorf("quint: unknown test status %q", test.Status)
 		}
 		res.Results = append(res.Results, data)
+		res.Traces = append(res.Traces, test.Traces...)
 	}
 	return &res.TestResult, nil
 }

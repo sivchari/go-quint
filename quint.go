@@ -136,7 +136,6 @@ type request struct {
 }
 
 type response struct {
-	TestResult
 	Values    []Value
 	Command   string
 	Inputs    []string
