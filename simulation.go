@@ -9,6 +9,14 @@ import (
 // Options configures a simulation. Zero limits select the runtime defaults
 // of 20 steps, one sample and one trace. A zero seed is a valid explicit seed.
 type Options struct {
+	Backend      string   `json:"backend,omitempty"`
+	Init         string   `json:"init,omitempty"`
+	Step         string   `json:"step,omitempty"`
+	Invariants   []string `json:"invariants,omitempty"`
+	NoInvariant  bool     `json:"noInvariant,omitzero"`
+	Observations []string `json:"observation,omitempty"`
+	Witnesses    []string `json:"witnesses,omitempty"`
+
 	Main       string `json:"main,omitempty"`
 	MaxSteps   int    `json:"maxSteps,omitempty"`
 	MaxSamples int    `json:"maxSamples,omitempty"`
@@ -20,12 +28,20 @@ type Options struct {
 type Status string
 
 const (
+	Observed  Status = "observed"
+	Prepared  Status = "prepared"
 	OK        Status = "ok"
 	Violation Status = "violation"
 )
 
 // Result includes the actual number of samples and retained traces.
 type Result struct {
+	Observations          []string
+	ViolatedInvariants    []int
+	ObservingTraces       []int
+	StoppedByObservations []int
+	TraceStatistics       json.RawMessage
+
 	Status  Status
 	Samples int
 	Traces  []Trace
@@ -33,6 +49,7 @@ type Result struct {
 
 // Trace records one execution, starting with the initial state.
 type Trace struct {
+	Seed   uint64
 	Status Status
 	Vars   []string
 	States []State
@@ -114,5 +131,41 @@ func (s *Spec) Simulate(options Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &res.Result, nil
+	if res.Status != Prepared {
+		return &res.Result, nil
+	}
+	if len(res.Inputs) != 1 {
+		return nil, fmt.Errorf("quint: expected one simulation job")
+	}
+	output, err := runRust(res.Command, res.Inputs[0])
+	if err != nil {
+		return nil, err
+	}
+	var raw struct {
+		Result
+		Errors     []Diagnostic
+		BestTraces []struct {
+			Seed   uint64
+			States Trace
+			Result bool
+		}
+	}
+	if err := json.Unmarshal(output, &raw); err != nil {
+		return nil, err
+	}
+	if raw.Status == "error" || len(raw.Errors) != 0 {
+		return nil, &Error{Stage: "simulate", Diagnostics: raw.Errors}
+	}
+	for _, t := range raw.BestTraces {
+		trace := t.States
+		trace.Seed = t.Seed
+		trace.Status = OK
+		if !t.Result {
+			trace.Status = Violation
+		} else if raw.Status == Observed {
+			trace.Status = Observed
+		}
+		raw.Traces = append(raw.Traces, trace)
+	}
+	return &raw.Result, nil
 }

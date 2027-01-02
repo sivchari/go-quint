@@ -125,10 +125,23 @@ type request struct {
 	Source    string            `json:"source"`
 	File      string            `json:"file"`
 	Files     map[string]string `json:"files,omitempty"`
+	SourceMap bool              `json:"sourceMap,omitempty"`
+	Match     string            `json:"match,omitempty"`
+	Inputs    []string          `json:"inputs,omitempty"`
+	Target    string            `json:"target,omitempty"`
+	TLA       string            `json:"tla,omitempty"`
+	Temporal  string            `json:"temporal,omitempty"`
+	Flatten   *bool             `json:"flatten,omitempty"`
 	Options
 }
 
 type response struct {
+	Values    []Value
+	Command   string
+	Inputs    []string
+	SourceMap json.RawMessage
+	Docs      map[string]map[string]Documentation
+
 	Result
 	Stage  string
 	Errors []Diagnostic
@@ -136,11 +149,11 @@ type response struct {
 	Types  map[string]struct{ Type json.RawMessage }
 }
 
-func execute(operation string, req request) (response, error) {
+func invoke(operation string, req request) ([]byte, error) {
 	req.Operation = operation
 	input, err := json.Marshal(req)
 	if err != nil {
-		return response{}, err
+		return nil, err
 	}
 	var stdout, stderr bytes.Buffer
 	module := quintwasm2go.NewWithWASI(quintwasm2go.NewWASI(quintwasm2go.WASIConfig{
@@ -151,17 +164,33 @@ func execute(operation string, req request) (response, error) {
 	defer module.ReleaseMemory()
 	module.Start()
 
-	var res response
-	if err := json.Unmarshal(stdout.Bytes(), &res); err != nil {
-		return response{}, fmt.Errorf("quint: decode %s response: %w (%s)", operation, err, stderr.String())
+	var header struct {
+		Status Status
+		Stage  string
+		Errors []Diagnostic
 	}
-	if res.Status == "error" || len(res.Errors) > 0 {
-		if res.Stage == "" {
-			res.Stage = operation
+	if err := json.Unmarshal(stdout.Bytes(), &header); err != nil {
+		return nil, fmt.Errorf("quint: decode %s response: %w (%s)", operation, err, stderr.String())
+	}
+	if header.Status == "error" || len(header.Errors) > 0 {
+		if header.Stage == "" {
+			header.Stage = operation
 		}
-		return response{}, &Error{Stage: res.Stage, Diagnostics: res.Errors}
+		return nil, &Error{Stage: header.Stage, Diagnostics: header.Errors}
 	}
-	if res.Status != OK && res.Status != Violation {
+	return stdout.Bytes(), nil
+}
+
+func execute(operation string, req request) (response, error) {
+	data, err := invoke(operation, req)
+	if err != nil {
+		return response{}, err
+	}
+	var res response
+	if err := json.Unmarshal(data, &res); err != nil {
+		return response{}, fmt.Errorf("quint: decode %s: %w", operation, err)
+	}
+	if res.Status != OK && res.Status != Violation && res.Status != Observed && res.Status != Prepared && res.Status != "failed" {
 		return response{}, fmt.Errorf("quint: unexpected %s status %q", operation, res.Status)
 	}
 	return res, nil

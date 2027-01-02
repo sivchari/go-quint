@@ -71,3 +71,27 @@ violation
 ## Installation
 
 `go get github.com/sivchari/go-quint`
+
+## Runtime API
+
+The default backend is TypeScript. Select Rust with `quint.Options{Backend: "rust", Seed: 42}`.
+Both evaluators are compiled into Go. Neither needs Node.js, Rust or a Quint
+installation on the target system.
+
+- `spec.Analyze()` returns the type schemes, effects and modes.
+- `spec.SourceMap()` returns Quint's compact location map.
+- `spec.Docs()` returns signatures and doc comments grouped by module.
+- `spec.Evaluate(options, "1 + 1")` evaluates an expression.
+- `spec.REPL(options, []string{"init", "step", "n"})` evaluates a sequence
+  in one session. TypeScript returns Quint IR with nulls for declarations.
+  Rust returns ITF values for expressions.
+- `spec.Test(options, ".*Test$")` runs matching Quint tests. Inspect
+  `Failed` even if the call itself succeeded.
+- `spec.Compile(quint.CompileOptions{})` produces the flattened main module.
+  To print TLA+, supply a `TLAPlus` callback that passes the prepared Quint
+  JSON to Apalache and returns its output. The caller owns this external
+  service. Model verification remains a separate `quint verify` step.
+
+Use `Init` and `Step` to select actions, `Invariants` to override declared
+invariants and `Observations` to stop on a matching state. Check the result
+status for `quint.Observed` and `quint.Violation`.
